@@ -23,6 +23,7 @@ import net.draycia.carbon.api.channels.ChannelRegistry;
 import net.draycia.carbon.api.event.CarbonEvent;
 import net.draycia.carbon.api.event.CarbonEventHandler;
 import net.draycia.carbon.api.users.UserManager;
+import net.kyori.adventure.chat.SignedMessage;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.framework.qual.DefaultQualifier;
 
@@ -66,6 +67,14 @@ public interface CarbonChat {
      * @since 3.0.0
      */
     UserManager<?> userManager();
+
+    /**
+     * Deletes a signed message from this server and all connected Carbon servers.
+     *
+     * @param signature the message signature
+     * @since 3.0.0
+     */
+    void deleteMessage(SignedMessage.Signature signature);
 
     /**
      * The registry that channels are registered to.

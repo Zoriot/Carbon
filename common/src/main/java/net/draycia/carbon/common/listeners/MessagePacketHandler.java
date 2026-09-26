@@ -60,7 +60,9 @@ public class MessagePacketHandler implements Listener {
                 final Component networkMessage = e.renderFor(sender);
 
                 return new ChatMessagePacket(serverId, sender.uuid(),
-                    event.chatChannel().key(), sender.username(), networkMessage);
+                    event.chatChannel().key(), sender.username(), networkMessage,
+                    event.signedMessage() == null || event.signedMessage().signature() == null
+                        ? null : event.signedMessage().signature().bytes());
             });
         });
     }

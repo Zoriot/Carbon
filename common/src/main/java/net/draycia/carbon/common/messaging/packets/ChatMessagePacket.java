@@ -34,6 +34,7 @@ public final class ChatMessagePacket extends CarbonPacket {
     private Key channelKey;
     private String username;
     private Component message;
+    private byte[] signature;
 
     public UUID userId() {
         return this.userId;
@@ -55,6 +56,10 @@ public final class ChatMessagePacket extends CarbonPacket {
         return this.message;
     }
 
+    public byte[] signature() {
+        return this.signature == null ? null : this.signature.clone();
+    }
+
     public ChatMessagePacket(final @NotNull UUID sender, final @NotNull ByteBuf data) {
         super(sender);
         this.read(data);
@@ -69,13 +74,15 @@ public final class ChatMessagePacket extends CarbonPacket {
         final UUID userId,
         final Key channelKey,
         final String username,
-        final Component message
+        final Component message,
+        final byte[] signature
     ) {
         super(serverId);
         this.userId = userId;
         this.channelKey = channelKey;
         this.username = username;
         this.message = message;
+        this.signature = signature == null ? null : signature.clone();
     }
 
     @Override
@@ -84,6 +91,13 @@ public final class ChatMessagePacket extends CarbonPacket {
         this.channelKey = this.readKey(buffer);
         this.username = this.readString(buffer);
         this.message = this.readComponent(buffer);
+        final int signatureLength = this.readVarInt(buffer);
+        if (signatureLength == 0) {
+            this.signature = null;
+        } else {
+            this.signature = new byte[signatureLength];
+            buffer.readBytes(this.signature);
+        }
     }
 
     @Override
@@ -92,6 +106,10 @@ public final class ChatMessagePacket extends CarbonPacket {
         this.writeKey(this.channelKey, buffer);
         this.writeString(this.username, buffer);
         this.writeComponent(this.message, buffer);
+        this.writeVarInt(this.signature == null ? 0 : this.signature.length, buffer);
+        if (this.signature != null) {
+            buffer.writeBytes(this.signature);
+        }
     }
 
 }
