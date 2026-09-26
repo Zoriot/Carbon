@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import net.draycia.carbon.api.CarbonChat;
 import net.draycia.carbon.api.CarbonServer;
 import net.draycia.carbon.api.event.CarbonEventHandler;
+import net.draycia.carbon.api.users.CarbonPlayer;
 import net.draycia.carbon.api.users.UserManager;
 import net.draycia.carbon.common.channels.CarbonChannelRegistry;
 import net.draycia.carbon.common.command.CarbonCommand;
@@ -48,6 +49,7 @@ import net.draycia.carbon.common.users.UserManagerInternal;
 import net.draycia.carbon.common.util.CloudUtils;
 import net.draycia.carbon.common.util.ConcurrentUtil;
 import net.draycia.carbon.common.util.UpdateChecker;
+import net.kyori.adventure.chat.SignedMessage;
 import org.apache.logging.log4j.Logger;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.framework.qual.DefaultQualifier;
@@ -196,6 +198,14 @@ public abstract class CarbonChatInternal implements CarbonChat {
     @Override
     public CarbonChannelRegistry channelRegistry() {
         return this.channelRegistry;
+    }
+
+    @Override
+    public void deleteMessage(final SignedMessage.Signature signature) {
+        for (final CarbonPlayer player : this.carbonServer.players()) {
+            player.deleteMessage(signature);
+        }
+        this.messagingManager.get().queueMessageDeletion(signature);
     }
 
     public boolean isProxy() {

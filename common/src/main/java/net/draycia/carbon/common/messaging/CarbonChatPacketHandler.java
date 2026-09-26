@@ -19,6 +19,7 @@
  */
 package net.draycia.carbon.common.messaging;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import net.draycia.carbon.api.CarbonChat;
@@ -31,6 +32,7 @@ import net.draycia.carbon.api.util.KeyedRenderer;
 import net.draycia.carbon.common.command.commands.WhisperCommand;
 import net.draycia.carbon.common.event.events.CarbonChatEventImpl;
 import net.draycia.carbon.common.messaging.packets.ChatMessagePacket;
+import net.draycia.carbon.common.messaging.packets.DeleteMessagePacket;
 import net.draycia.carbon.common.messaging.packets.DisbandPartyPacket;
 import net.draycia.carbon.common.messaging.packets.InvalidatePartyInvitePacket;
 import net.draycia.carbon.common.messaging.packets.LocalPlayerChangePacket;
@@ -44,6 +46,8 @@ import net.draycia.carbon.common.users.NetworkUsers;
 import net.draycia.carbon.common.users.PartyInvites;
 import net.draycia.carbon.common.users.UserManagerInternal;
 import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.chat.SignedMessage;
+import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import ninja.egg82.messenger.handler.AbstractMessagingHandler;
@@ -98,6 +102,11 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
         } else if (packet instanceof DisbandPartyPacket pkt) {
             this.userManager.disbandPartyMessageReceived(pkt);
             return true;
+        } else if (packet instanceof DeleteMessagePacket pkt) {
+            for (final CarbonPlayer player : this.server.players()) {
+                player.deleteMessage(SignedMessage.signature(pkt.signature()));
+            }
+            return true;
         } else if (packet instanceof ChatMessagePacket messagePacket) {
             this.handleMessagePacket(messagePacket);
             return true; // Don't log an error when the channel doesn't exist
@@ -131,7 +140,9 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
         final List<KeyedRenderer> renderers = new ArrayList<>();
 
         final List<Audience> recipients = channel.recipients(sender);
-        final CarbonChatEventImpl chatEvent = new CarbonChatEventImpl(sender, messagePacket.message(), recipients, renderers, channel, null, false);
+        final SignedMessage signedMessage = messagePacket.signature() == null
+            ? null : new RemoteSignedMessage(messagePacket.message(), messagePacket.signature());
+        final CarbonChatEventImpl chatEvent = new CarbonChatEventImpl(sender, messagePacket.message(), recipients, renderers, channel, signedMessage, false);
         this.events.emit(chatEvent);
 
         renderers.add(KeyedRenderer.keyedRenderer(Key.key("carbon", "console_cs"), ($, recipient, message, original) -> {
@@ -152,6 +163,42 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
         }
 
         return true;
+    }
+
+    private record RemoteSignedMessage(Component content, byte[] signatureBytes) implements SignedMessage {
+        private RemoteSignedMessage {
+            signatureBytes = signatureBytes.clone();
+        }
+
+        @Override
+        public Identity identity() {
+            return Identity.nil();
+        }
+
+        @Override
+        public Instant timestamp() {
+            return Instant.EPOCH;
+        }
+
+        @Override
+        public long salt() {
+            return 0;
+        }
+
+        @Override
+        public Signature signature() {
+            return SignedMessage.signature(this.signatureBytes.clone());
+        }
+
+        @Override
+        public Component unsignedContent() {
+            return this.content;
+        }
+
+        @Override
+        public String message() {
+            return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(this.content);
+        }
     }
 
 }

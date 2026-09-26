@@ -41,6 +41,7 @@ import net.draycia.carbon.common.command.commands.WhisperCommand;
 import net.draycia.carbon.common.config.ConfigManager;
 import net.draycia.carbon.common.config.MessagingSettings;
 import net.draycia.carbon.common.messaging.packets.ChatMessagePacket;
+import net.draycia.carbon.common.messaging.packets.DeleteMessagePacket;
 import net.draycia.carbon.common.messaging.packets.DisbandPartyPacket;
 import net.draycia.carbon.common.messaging.packets.InvalidatePartyInvitePacket;
 import net.draycia.carbon.common.messaging.packets.LocalPlayerChangePacket;
@@ -57,6 +58,7 @@ import net.draycia.carbon.common.users.UserManagerInternal;
 import net.draycia.carbon.common.util.ConcurrentUtil;
 import net.draycia.carbon.common.util.ExceptionLoggingScheduledThreadPoolExecutor;
 import net.draycia.carbon.common.util.Exceptions;
+import net.kyori.adventure.chat.SignedMessage;
 import ninja.egg82.messenger.MessagingService;
 import ninja.egg82.messenger.NATSMessagingService;
 import ninja.egg82.messenger.PacketManager;
@@ -82,7 +84,7 @@ import org.checkerframework.framework.qual.DefaultQualifier;
 @DefaultQualifier(NonNull.class)
 public class MessagingManager {
 
-    private static final byte protocolVersion = 1;
+    private static final byte protocolVersion = 2;
 
     private final Logger logger;
     private final UUID serverId;
@@ -134,6 +136,7 @@ public class MessagingManager {
         PacketManager.register(PartyInvitePacket.class, PartyInvitePacket::new);
         PacketManager.register(InvalidatePartyInvitePacket.class, InvalidatePartyInvitePacket::new);
         PacketManager.register(DisbandPartyPacket.class, DisbandPartyPacket::new);
+        PacketManager.register(DeleteMessagePacket.class, DeleteMessagePacket::new);
 
         this.packetService = new PacketService(4, false, protocolVersion);
         this.scheduledExecutor = new ExceptionLoggingScheduledThreadPoolExecutor(4,
@@ -193,6 +196,10 @@ public class MessagingManager {
 
     public void queuePacket(final Supplier<? extends AbstractPacket> makePacket) {
         this.withPacketService(service -> service.queuePacket(makePacket.get()));
+    }
+
+    public void queueMessageDeletion(final SignedMessage.Signature signature) {
+        this.queuePacketAndFlush(() -> new DeleteMessagePacket(this.serverId, signature.bytes()));
     }
 
     public void onShutdown() {
