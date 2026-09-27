@@ -4,11 +4,15 @@ plugins {
   id("org.incendo.cloud-build-logic.publishing")
 }
 
-signing {
-  val signingKey = project.findProperty("signingKey") as String?
-  val signingPassword = project.findProperty("signingPassword") as String?
-  useInMemoryPgpKeys(signingKey, signingPassword)
+val signingKey = project.findProperty("signingKey") as String?
+val signingPassword = project.findProperty("signingPassword") as String?
+
+if (!signingKey.isNullOrBlank() && !signingPassword.isNullOrBlank()) {
+  signing {
+    useInMemoryPgpKeys(signingKey, signingPassword)
+  }
 }
+
 
 indra {
   configurePublications {
