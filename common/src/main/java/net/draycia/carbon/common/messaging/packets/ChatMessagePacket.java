@@ -20,8 +20,10 @@
 package net.draycia.carbon.common.messaging.packets;
 
 import io.netty.buffer.ByteBuf;
+import java.time.Instant;
 import java.util.UUID;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.chat.SignedMessage;
 import net.kyori.adventure.text.Component;
 import ninja.egg82.messenger.utils.UUIDUtil;
 import org.jetbrains.annotations.NotNull;
@@ -34,6 +36,9 @@ public final class ChatMessagePacket extends CarbonPacket {
     private Key channelKey;
     private String username;
     private Component message;
+    private Instant timestamp;
+    private long salt;
+    private String signedContent;
     private byte[] signature;
 
     public UUID userId() {
@@ -60,6 +65,18 @@ public final class ChatMessagePacket extends CarbonPacket {
         return this.signature == null ? null : this.signature.clone();
     }
 
+    public Instant timestamp() {
+        return this.timestamp;
+    }
+
+    public long salt() {
+        return this.salt;
+    }
+
+    public String signedContent() {
+        return this.signedContent;
+    }
+
     public ChatMessagePacket(final @NotNull UUID sender, final @NotNull ByteBuf data) {
         super(sender);
         this.read(data);
@@ -75,14 +92,19 @@ public final class ChatMessagePacket extends CarbonPacket {
         final Key channelKey,
         final String username,
         final Component message,
-        final byte[] signature
+        final SignedMessage signedMessage
     ) {
         super(serverId);
         this.userId = userId;
         this.channelKey = channelKey;
         this.username = username;
         this.message = message;
-        this.signature = signature == null ? null : signature.clone();
+        if (signedMessage != null && signedMessage.signature() != null) {
+            this.timestamp = signedMessage.timestamp();
+            this.salt = signedMessage.salt();
+            this.signedContent = signedMessage.message();
+            this.signature = signedMessage.signature().bytes();
+        }
     }
 
     @Override
@@ -91,10 +113,13 @@ public final class ChatMessagePacket extends CarbonPacket {
         this.channelKey = this.readKey(buffer);
         this.username = this.readString(buffer);
         this.message = this.readComponent(buffer);
-        final int signatureLength = this.readVarInt(buffer);
-        if (signatureLength == 0) {
+        if (!buffer.readBoolean()) {
             this.signature = null;
         } else {
+            this.timestamp = Instant.ofEpochSecond(buffer.readLong(), buffer.readInt());
+            this.salt = buffer.readLong();
+            this.signedContent = this.readString(buffer);
+            final int signatureLength = this.readVarInt(buffer);
             this.signature = new byte[signatureLength];
             buffer.readBytes(this.signature);
         }
@@ -106,8 +131,13 @@ public final class ChatMessagePacket extends CarbonPacket {
         this.writeKey(this.channelKey, buffer);
         this.writeString(this.username, buffer);
         this.writeComponent(this.message, buffer);
-        this.writeVarInt(this.signature == null ? 0 : this.signature.length, buffer);
+        buffer.writeBoolean(this.signature != null);
         if (this.signature != null) {
+            buffer.writeLong(this.timestamp.getEpochSecond());
+            buffer.writeInt(this.timestamp.getNano());
+            buffer.writeLong(this.salt);
+            this.writeString(this.signedContent, buffer);
+            this.writeVarInt(this.signature.length, buffer);
             buffer.writeBytes(this.signature);
         }
     }

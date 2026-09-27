@@ -29,6 +29,7 @@ import net.draycia.carbon.api.channels.ChatChannel;
 import net.draycia.carbon.api.event.CarbonEventHandler;
 import net.draycia.carbon.api.users.CarbonPlayer;
 import net.draycia.carbon.api.util.KeyedRenderer;
+import net.draycia.carbon.common.RawChat;
 import net.draycia.carbon.common.command.commands.WhisperCommand;
 import net.draycia.carbon.common.event.events.CarbonChatEventImpl;
 import net.draycia.carbon.common.messaging.packets.ChatMessagePacket;
@@ -46,6 +47,7 @@ import net.draycia.carbon.common.users.NetworkUsers;
 import net.draycia.carbon.common.users.PartyInvites;
 import net.draycia.carbon.common.users.UserManagerInternal;
 import net.kyori.adventure.audience.Audience;
+import net.kyori.adventure.chat.ChatType;
 import net.kyori.adventure.chat.SignedMessage;
 import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.key.Key;
@@ -61,6 +63,7 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
 
     private final CarbonEventHandler events;
     private final CarbonServer server;
+    private final Key rawChatKey;
     private final ChannelRegistry channels;
     private final UserManagerInternal<?> userManager;
     private final NetworkUsers networkUsers;
@@ -70,6 +73,7 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
     CarbonChatPacketHandler(
         final CarbonChat carbonChat,
         final MessagingManager messagingManager,
+        final @RawChat Key rawChatKey,
         final UserManagerInternal<?> userManager,
         final NetworkUsers networkUsers,
         final WhisperCommand.WhisperHandler whisper,
@@ -78,6 +82,7 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
         super(messagingManager.requirePacketService());
         this.events = carbonChat.eventHandler();
         this.server = carbonChat.server();
+        this.rawChatKey = rawChatKey;
         this.channels = carbonChat.channelRegistry();
         this.userManager = userManager;
         this.networkUsers = networkUsers;
@@ -140,8 +145,17 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
         final List<KeyedRenderer> renderers = new ArrayList<>();
 
         final List<Audience> recipients = channel.recipients(sender);
-        final SignedMessage signedMessage = messagePacket.signature() == null
-            ? null : new RemoteSignedMessage(messagePacket.message(), messagePacket.signature());
+        final @Nullable byte[] signature = messagePacket.signature();
+        final SignedMessage signedMessage = signature == null
+            ? null
+            : new RemoteSignedMessage(
+                Identity.identity(messagePacket.userId()),
+                messagePacket.timestamp(),
+                messagePacket.salt(),
+                messagePacket.signedContent(),
+                messagePacket.message(),
+                signature
+            );
         final CarbonChatEventImpl chatEvent = new CarbonChatEventImpl(sender, messagePacket.message(), recipients, renderers, channel, signedMessage, false);
         this.events.emit(chatEvent);
 
@@ -159,30 +173,37 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
                 continue;
             }
 
-            recipient.sendMessage(chatEvent.renderFor(recipient));
+            final Component renderedMessage = chatEvent.renderFor(recipient);
+            if (signedMessage == null || recipient instanceof ConsoleCarbonPlayer) {
+                recipient.sendMessage(renderedMessage);
+            } else {
+                recipient.sendMessage(
+                    new RemoteSignedMessage(
+                        signedMessage.identity(),
+                        signedMessage.timestamp(),
+                        signedMessage.salt(),
+                        signedMessage.message(),
+                        renderedMessage,
+                        signedMessage.signature().bytes()
+                    ),
+                    ChatType.chatType(this.rawChatKey).bind(sender.displayName())
+                );
+            }
         }
 
         return true;
     }
 
-    private record RemoteSignedMessage(Component content, byte[] signatureBytes) implements SignedMessage {
+    private record RemoteSignedMessage(
+        Identity identity,
+        Instant timestamp,
+        long salt,
+        String message,
+        Component content,
+        byte[] signatureBytes
+    ) implements SignedMessage {
         private RemoteSignedMessage {
             signatureBytes = signatureBytes.clone();
-        }
-
-        @Override
-        public Identity identity() {
-            return Identity.nil();
-        }
-
-        @Override
-        public Instant timestamp() {
-            return Instant.EPOCH;
-        }
-
-        @Override
-        public long salt() {
-            return 0;
         }
 
         @Override
@@ -195,10 +216,6 @@ public final class CarbonChatPacketHandler extends AbstractMessagingHandler {
             return this.content;
         }
 
-        @Override
-        public String message() {
-            return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(this.content);
-        }
     }
 
 }

@@ -61,8 +61,7 @@ public class MessagePacketHandler implements Listener {
 
                 return new ChatMessagePacket(serverId, sender.uuid(),
                     event.chatChannel().key(), sender.username(), networkMessage,
-                    event.signedMessage() == null || event.signedMessage().signature() == null
-                        ? null : event.signedMessage().signature().bytes());
+                    event.signedMessage());
             });
         });
     }

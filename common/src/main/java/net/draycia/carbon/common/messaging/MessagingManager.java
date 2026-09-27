@@ -37,6 +37,7 @@ import net.draycia.carbon.api.CarbonChat;
 import net.draycia.carbon.api.CarbonServer;
 import net.draycia.carbon.api.users.CarbonPlayer;
 import net.draycia.carbon.common.CarbonChatInternal;
+import net.draycia.carbon.common.RawChat;
 import net.draycia.carbon.common.command.commands.WhisperCommand;
 import net.draycia.carbon.common.config.ConfigManager;
 import net.draycia.carbon.common.config.MessagingSettings;
@@ -59,6 +60,7 @@ import net.draycia.carbon.common.util.ConcurrentUtil;
 import net.draycia.carbon.common.util.ExceptionLoggingScheduledThreadPoolExecutor;
 import net.draycia.carbon.common.util.Exceptions;
 import net.kyori.adventure.chat.SignedMessage;
+import net.kyori.adventure.key.Key;
 import ninja.egg82.messenger.MessagingService;
 import ninja.egg82.messenger.NATSMessagingService;
 import ninja.egg82.messenger.PacketManager;
@@ -84,7 +86,7 @@ import org.checkerframework.framework.qual.DefaultQualifier;
 @DefaultQualifier(NonNull.class)
 public class MessagingManager {
 
-    private static final byte protocolVersion = 2;
+    private static final byte protocolVersion = 3;
 
     private final Logger logger;
     private final UUID serverId;
@@ -98,6 +100,7 @@ public class MessagingManager {
         final CarbonChat carbonChat,
         final @ServerId UUID serverId,
         final CarbonServer server,
+        final @RawChat Key rawChatKey,
         final Logger logger,
         final UserManagerInternal<?> userManager,
         final NetworkUsers networkUsers,
@@ -144,7 +147,7 @@ public class MessagingManager {
 
         final MessagingHandlerImpl handlerImpl = new MessagingHandlerImpl(this.packetService);
         handlerImpl.addHandler(new CarbonServerHandler(server, serverId, this.packetService, handlerImpl, packetFactory));
-        handlerImpl.addHandler(new CarbonChatPacketHandler(carbonChat, this, userManager, networkUsers, whisper, partyInvites));
+        handlerImpl.addHandler(new CarbonChatPacketHandler(carbonChat, this, rawChatKey, userManager, networkUsers, whisper, partyInvites));
 
         try {
             this.messagingService = this.initMessagingService(
